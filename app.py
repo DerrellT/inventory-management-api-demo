@@ -20,7 +20,13 @@ def get_all_products(conn = Depends(get_db_connection)):
 
     conn.close()
 
-    return [dict(row) for row in rows]
+    return [
+        {
+            **dict(row),
+            "cost_per_item": row["cost_per_item"] / 100,
+            "price": row["price"] / 100
+        }
+        for row in rows]
 
 @app.get("/products/{sku}")
 def get_product(sku: str, conn = Depends(get_db_connection)):        #name is extraced as parameter and calls get_char
@@ -36,7 +42,11 @@ def get_product(sku: str, conn = Depends(get_db_connection)):        #name is ex
         raise HTTPException(status_code=404, detail="Product not found") 
     return {
         "message": "Product found",
-        "product": dict(row)
+                "product": {
+            **dict(row),
+            "cost_per_item": row["cost_per_item"] / 100,
+            "price": row["price"] / 100
+                    }
         }
 
 @app.post("/products/")
@@ -56,8 +66,9 @@ def create_product(product : Product, conn = Depends(get_db_connection)):
     product_row = cursor.fetchone()
     if product_row:
         raise HTTPException(status_code=409, detail="Product sku already exists")
-
-    cursor.execute("INSERT INTO products (sku, color, quantity, cost_per_item, price) VALUES (?, ?, ?, ?, ?) ", (u_sku, product.color, product.quantity, product.cost_per_item, product.price))
+    cost_cents = int(product.cost_per_item * 100)
+    price_cents = int(product.price * 100)
+    cursor.execute("INSERT INTO products (sku, color, quantity, cost_per_item, price, description) VALUES (?, ?, ?, ?, ?, ?) ", (u_sku, product.color, product.quantity, cost_cents, price_cents, product.description))
     conn.commit()
     cursor.execute( "SELECT * FROM products WHERE sku = ?", (u_sku,))
     new_product = cursor.fetchone()
@@ -65,10 +76,14 @@ def create_product(product : Product, conn = Depends(get_db_connection)):
 
     return {
         "message": "Product added successfully",
-        "product": dict(new_product),
+        "product": {
+            **dict(new_product),
+            "cost_per_item": product.cost_per_item,
+            "price": product.price
+                    },
         "quantity_status": status
         
-    }
+            }
 
 @app.put("/products/{sku}")
 def update_product(sku: str, product: ProductUpdate, conn = Depends(get_db_connection)):
@@ -86,8 +101,9 @@ def update_product(sku: str, product: ProductUpdate, conn = Depends(get_db_conne
     product_row = cursor.fetchone()
     if product_row is None:
         raise HTTPException(status_code=404, detail="Product sku does not exist")
-
-    cursor.execute("UPDATE products SET quantity = ?, cost_per_item = ?, price = ? WHERE sku =?", (product.quantity, product.cost_per_item, product.price, sku))
+    cost_cents = int(product.cost_per_item * 100)
+    price_cents = int(product.price * 100)
+    cursor.execute("UPDATE products SET quantity = ?, cost_per_item = ?, price = ?, description = ? WHERE sku = ?", (product.quantity, cost_cents, price_cents, product.description, sku))
     conn.commit()
     conn.close()
     
@@ -97,7 +113,8 @@ def update_product(sku: str, product: ProductUpdate, conn = Depends(get_db_conne
         "quantity": product.quantity,
         "quantity_status": status,
         "cost_per_item": product.cost_per_item,
-        "price": product.price
+        "price": product.price,
+        "description": product.description
         }
         
     }
