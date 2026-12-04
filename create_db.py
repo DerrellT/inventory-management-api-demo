@@ -15,6 +15,17 @@ price REAL NOT NULL CHECK(price >= 0)
 )
 “””)
 
+cursor.execute("PRAGMA table_info(products)")
+descrip = cursor.fetchall()
+print(descrip)
+d = []
+for i in descrip: 
+    d.append(i[1])  
+    print(i[1])
+if "description" not in d:
+    cursor.execute("""
+    ALTER TABLE products ADD COLUMN description TEXT;
+ """)
 cursor.execute(“SELECT COUNT(*) FROM products”)
 
 if cursor.fetchone()[0] == 0:
