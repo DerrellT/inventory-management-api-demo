@@ -35,6 +35,18 @@ def test_database():
     )
     """)
 
+    cursor.execute("PRAGMA table_info(products)")
+    descrip = cursor.fetchall()
+    print(descrip)
+    d = []
+    for i in descrip: 
+        d.append(i[1])  
+        print(i[1])
+    if "description" not in d:
+        cursor.execute("""
+        ALTER TABLE products ADD COLUMN description TEXT;
+    """)
+
     cursor.execute("""
         INSERT INTO products (sku, color, quantity, cost_per_item, price)
         VALUES   
@@ -85,7 +97,8 @@ def test_create_product(client):
         "color": "Black",
         "quantity": 5,
         "cost_per_item": 5,
-        "price": 10}
+        "price": 10,
+        "description": "Small with red gems"}
      )
 
     assert response.status_code == 200
@@ -103,7 +116,8 @@ def test_duplicate_product(client):
         "color": "Lime",
         "quantity": 0,
         "cost_per_item": 1,
-        "price": 2}
+        "price": 2,
+        "description": "Small kids toy car"}
      )
     assert response.status_code == 409
     assert response.json()["detail"] == "Product sku already exists"
@@ -131,6 +145,34 @@ def test_negative_cost(client):
      )
     assert response.status_code == 422
     assert response.json()["detail"][0]["msg"] == "Input should be greater than or equal to 0"
+
+def test_whitespace_description(client):
+    response = client.post("/products/",        
+        json={
+        "sku": "JWL20",
+        "color": "Lime",
+        "quantity": 5,
+        "cost_per_item": 1,
+        "price": 10,
+        "description": " "
+        }
+     )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == "String should have at least 1 character"
+
+def test_empty_description(client):
+    response = client.post("/products/",        
+        json={
+        "sku": "JWL20",
+        "color": "Lime",
+        "quantity": 5,
+        "cost_per_item": 1,
+        "price": 10,
+        "description": ""
+        }
+     )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["msg"] == "String should have at least 1 character"
 
 def test_negative_price(client):
     response = client.post("/products/",        
@@ -175,7 +217,8 @@ def test_case_insensitivity_duplicate_product(client):
         "color": "Black",
         "quantity": 5,
         "cost_per_item": 5,
-        "price": 10}
+        "price": 10
+        "description": "Mens bracelet"}
      )
     assert response.status_code == 409
     assert response.json()["detail"] == "Product sku already exists"
@@ -187,6 +230,7 @@ def test_update_product(client):
         "quantity": 6,
         "cost_per_item": 8,
         "price": 12
+        "description": "Timbs" 
         }
      )
     assert response.status_code == 200
@@ -196,6 +240,8 @@ def test_update_product(client):
     assert product["cost_per_item"] == 8
     assert product["price"] == 12
     assert product["quantity_status"] == "Available"
+    assert product["description"] == "Timbs"
+
 
 def test_direct_product_lookup(client):
     response = client.get("/products/TOY1")
@@ -217,11 +263,38 @@ def test_update_non_existing_product(client):
     response = client.put("/products/UNKNOWN",        
         json={
         "quantity": 6,
-        "cost_per_item": 8,
-        "price": 12}
+        "cost_per_item": 8.75,
+        "price": 12.25,
+        "description": "Timbs"}
      )
     assert response.status_code == 404
     assert response.json()["detail"] == "Product sku does not exist"
+
+def test_update_product_decimal(client):
+
+    response = client.put("/products/TOY1",
+        json={
+        "quantity": 6,
+        "cost_per_item": 8.75,
+        "price": 12.25,
+        "description": "Sandals"
+        }
+     )
+    assert response.status_code == 200
+    product = response.json()["product"]
+    assert product["sku"] == "TOY1"
+    assert product["quantity"] == 6
+    assert product["cost_per_item"] == 8.75
+    assert product["price"] == 12.25
+    assert product["quantity_status"] == "Available"
+
+    conn = sqlite3.connect("test_inventory.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT cost_per_item, price FROM products WHERE sku = ?", ("JWL2",))
+    row = cursor.fetchone()
+    assert row[0] == 875
+    assert row[1] == 1225
+    conn.close()
 
 def test_delete_product(client):
     response = client.delete("/products/BOOK1")
